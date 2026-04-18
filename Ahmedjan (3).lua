@@ -66,14 +66,20 @@ do
 
     -- ── Загрузка таблицы ключей с GitHub Gist ────────────────────────────────
     local function fetchKeys()
-        local ok, raw = pcall(game.HttpGet, game, KEYS_URL, true)
+        -- nocache параметр чтобы GitHub не отдавал старый кеш
+        local url = KEYS_URL .. "?t=" .. tostring(os.time())
+        local ok, raw = pcall(game.HttpGet, game, url, true)
         if not ok or not raw then
+            warn("[AhmedjanKS] HttpGet error: " .. tostring(raw))
             return nil, "Не удалось подключиться к серверу ключей."
         end
+        warn("[AhmedjanKS] Raw response: " .. tostring(raw):sub(1, 200))
         local ok2, tbl = pcall(HttpService.JSONDecode, HttpService, raw)
         if not ok2 or type(tbl) ~= "table" then
+            warn("[AhmedjanKS] JSON error: " .. tostring(tbl))
             return nil, "Ошибка чтения базы ключей."
         end
+        warn("[AhmedjanKS] Ключей в базе: " .. tostring(#(function(t) local k={} for i in pairs(t) do k[#k+1]=i end return k end)(tbl)))
         return tbl, nil
     end
 
