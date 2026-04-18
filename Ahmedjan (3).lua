@@ -310,34 +310,54 @@ do
     end
 
     -- ── Запуск ───────────────────────────────────────────────────────────────
-    -- 1) Пробуем сохранённый ключ
-    local saved = fsRead(SAVE_FILE)
-    if saved then
+    -- 1) Пробуем сохранённый ключ (тихо, без GUI)
+    local ok_saved, saved = pcall(fsRead, SAVE_FILE)
+    if ok_saved and saved and saved:gsub("%s+","") ~= "" then
         saved = saved:gsub("%s+", ""):upper()
         local ok, msg, extra = verify(saved)
         if ok then
-            print("[AhmedjanKS] ✅ Авто-вход | " .. (extra or ""))
+            print("[AhmedjanKS] ✅ Авто-вход | " .. (extra or "бессрочный"))
             verified = true
         else
-            warn("[AhmedjanKS] Сохранённый ключ невалиден: " .. msg)
-            fsWrite(SAVE_FILE, "")
+            warn("[AhmedjanKS] Сохранённый ключ невалиден: " .. tostring(msg))
+            pcall(fsWrite, SAVE_FILE, "")
         end
     end
 
     -- 2) Если не вошли — показываем GUI и ждём
     if not verified then
-        buildGui(function(key)
-            local ok, msg, extra = verify(key)
-            if ok then
-                verified = true
-                verifySignal:Fire()
+        -- Показываем GUI через task.spawn чтобы не блокировать рендер
+        task.spawn(function()
+            local ok_gui, err_gui = pcall(buildGui, function(key)
+                local ok, msg, extra = verify(key)
+                if ok then
+                    verified = true
+                    pcall(function() verifySignal:Fire() end)
+                end
+                return ok, msg, extra
+            end)
+            if not ok_gui then
+                warn("[AhmedjanKS] Ошибка GUI: " .. tostring(err_gui))
+                -- Fallback: ввод через консоль эксплойта
+                while not verified do
+                    task.wait(0.5)
+                end
             end
-            return ok, msg, extra
         end)
-        verifySignal.Event:Wait()
+
+        -- Ждём пока пользователь введёт правильный ключ
+        local timeout = 0
+        repeat
+            task.wait(0.1)
+            timeout = timeout + 0.1
+        until verified or timeout > 300 -- 5 минут максимум
+
+        if not verified then
+            error("[AhmedjanKS] Время ожидания ключа истекло.")
+        end
     end
 
-    verifySignal:Destroy()
+    pcall(function() verifySignal:Destroy() end)
     -- Дальше скрипт продолжается только с валидным ключом
 end
 
